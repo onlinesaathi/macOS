@@ -1,0 +1,51 @@
+
+name: Build MacBookPro11-4 EFI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+
+    steps:
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Download official OCLP
+        run: |
+          git clone --depth 1 --branch 2.4.1 --recurse-submodules https://github.com/dortania/OpenCore-Legacy-Patcher.git oclp
+
+      - name: Install dependencies
+        working-directory: oclp
+        run: |
+          python -m pip install -r requirements.txt
+
+      - name: Build OpenCore EFI
+        working-directory: oclp
+        run: |
+          python OpenCore-Patcher-GUI.command --build --model MacBookPro11,4 --verbose
+
+      - name: Package EFI
+        working-directory: oclp
+        run: |
+          FILE=$(find "$PWD" -type f -path '*/EFI/OC/OpenCore.efi' | head -n 1)
+          test -n "$FILE"
+          BUILD=$(dirname "$(dirname "$(dirname "$FILE")")")
+          test -f "$BUILD/EFI/OC/config.plist"
+          plutil -lint "$BUILD/EFI/OC/config.plist"
+          cd "$BUILD"
+          zip -r "$RUNNER_TEMP/MacBookPro11-4-EFI.zip" .
+
+      - name: Upload EFI
+        uses: actions/upload-artifact@v4
+        with:
+          name: MacBookPro11-4-EFI
+          path: ${{ runner.temp }}/MacBookPro11-4-EFI.zip
+          retention-days: 1
